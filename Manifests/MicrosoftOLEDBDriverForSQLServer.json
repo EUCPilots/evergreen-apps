@@ -6,10 +6,10 @@
             "Uri": ""
         },
         "Download": {
-            "Version": "19.4.3",
+            "Version": "19.4.4",
             "Uri": [
-                "https://go.microsoft.com/fwlink/?linkid=2382896",
-                "https://go.microsoft.com/fwlink/?linkid=2383708"
+                "https://go.microsoft.com/fwlink/?linkid=2389952",
+                "https://go.microsoft.com/fwlink/?linkid=2390415"
             ],
             "Language": {
                 "English": "0x409",
