@@ -1,0 +1,23 @@
+{
+  "Name": "WizkidsAppWriter",
+  "Source": "https://www.wizkids.dk/",
+  "Get": {
+    "Version": {
+      "Uri": "https://services.lingapps.dk/misc/appwriterWindowsVersion"
+    },
+    "Download": {
+      "Uri": "https://static.lingapps.dk/applications/appwriter/windows/AppWriterInstaller_{0}.{1}.msi",
+      "Languages": {
+        "DA": "Danish",
+        "DE": "German",
+        "EN": "English",
+        "NL": "Dutch",
+        "NB": "Norwegian (Bokmal)",
+        "NN": "Norwegian (Nynorsk)",
+        "SV": "Swedish"
+      },
+      "Architecture": "x64",
+      "MatchVersion": "\\A\\d+(?:\\.\\d+)+\\z"
+    }
+  }
+}
