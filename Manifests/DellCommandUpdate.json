@@ -1,0 +1,16 @@
+{
+    "Name": "Dell Command Update",
+    "Source": "https://dellupdater.dell.com/non_du/ClientService/Catalog/Platform/PrecedenceCatalog.cab",
+    "Get": {
+        "Update": {
+            "Uri": "https://dellupdater.dell.com/non_du/ClientService/Catalog/Platform/PrecedenceCatalog.cab",
+            "CatalogFile": "PrecedenceCatalog.cab",
+            "CatalogXmlFile": "PrecedenceCatalog.xml",
+            "PackagePattern": "^Dell-Command-Update-Windows-Universal-Application_.*_WIN64_.*\\.EXE$",
+            "BaseUri": "https://dl.dell.com/",
+            "HashXPath1": "./*[local-name()=\"Path\"]",
+            "HashXPath2": ".//*[local-name()=\"Brand\" and @key=\"33\" and @prefix=\"OP\"]",
+            "HashXPath3": ".//*[local-name()=\"Hash\" and translate(@algorithm, \"abcdefghijklmnopqrstuvwxyz\", \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\")=\"SHA256\"]"
+        }
+    }
+}
