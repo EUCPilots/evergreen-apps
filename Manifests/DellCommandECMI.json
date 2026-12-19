@@ -1,0 +1,13 @@
+{
+    "Name": "Dell Command Endpoint Configure",
+    "Source": "https://dellupdater.dell.com/non_du/ClientService/Catalog/Platform/PrecedenceCatalog.cab",
+    "Get": {
+        "Update": {
+            "Uri": "https://dellupdater.dell.com/non_du/ClientService/Catalog/Platform/PrecedenceCatalog.cab",
+            "CatalogFile": "PrecedenceCatalog.cab",
+            "CatalogXmlFile": "PrecedenceCatalog.xml",
+            "PackagePattern": "^Dell-Command-Endpoint-Configure-for-Microsoft-Intune_.*_WIN(?:64|ARM64)_.*\\.EXE$",
+            "BaseUri": "https://dl.dell.com/"
+        }
+    }
+}
