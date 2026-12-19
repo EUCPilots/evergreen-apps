@@ -35,11 +35,10 @@ function Get-DellCommandECMI {
 
     # Namespace-independent selection makes the parser tolerant of Dell schema changes.
     $Packages = $Catalog.SelectNodes('//*[local-name()="SoftwareComponent"]')
-
     foreach ($Package in $Packages) {
-        $Path = [string]$Package.path
 
-        # If the path is not directly available, attempt to extract it from the XML node
+        # Extract the path to the package file from the XML node
+        $Path = [string]$Package.path
         if ([string]::IsNullOrWhiteSpace($Path)) {
             $PathNode = $Package.SelectSingleNode('./*[local-name()="Path"]')
             $Path = [string]$PathNode.InnerText
@@ -71,7 +70,7 @@ function Get-DellCommandECMI {
         # Construct the output object with relevant package information
         [PSCustomObject]@{
             Version      = [string]$Package.vendorVersion
-            Date         = ConvertTo-DateTime -DateTime $Package.releaseDate #$StartDate
+            Date         = ConvertTo-DateTime -DateTime $Package.releaseDate
             Sha256       = if ($null -ne $HashNode) { $HashNode.InnerText.Trim() } else { $null }
             Architecture = Get-Architecture -String $FileName
             Type         = Get-FileType -File $Uri
