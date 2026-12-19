@@ -9,7 +9,7 @@
 		"Download": {
 			"Uri": [
 				"https://files.gynzy.com/board-electron/gynzy/GynzyTeachingToolsSetup.exe",
-				"http://files.gynzy.com/board-electron/gynzy/GynzyTeachingToolsSetup.msi"
+				"https://files.gynzy.com/board-electron/gynzy/GynzyTeachingToolsSetup.msi"
 			],
 			"Architecture": "x64"
 		}

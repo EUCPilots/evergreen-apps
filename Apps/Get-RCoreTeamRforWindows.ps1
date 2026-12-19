@@ -35,7 +35,7 @@ function Get-RCoreTeamRforWindows {
         # Extract the release date.
         try {
             $Date = [DateTime]([RegEx]::Match($Content, $res.Get.Update.MatchDate, [System.Text.RegularExpressions.RegexOptions]::Multiline).Captures.Groups[1].Value)
-            $Date = ConvertTo-DateTime -Date $Date.ToShortDateString()
+            $Date = $Date.ToString("yyyy-MM-dd", [System.Globalization.CultureInfo]::InvariantCulture)
         }
         catch {
             $Date = $null
