@@ -5,7 +5,7 @@
         "Update": {
             "Uri": "https://dellupdater.dell.com/non_du/ClientService/Catalog/Platform/PrecedenceCatalog.cab",
             "CatalogFile": "PrecedenceCatalog.cab",
-            "CatalogXml": "PrecedenceCatalog.xml",
+            "CatalogXmlFile": "PrecedenceCatalog.xml",
             "PackagePattern": "^Dell-Command-Update(?:-Windows-Universal-Application|-for-Win32)?_.*_WIN(?:64|ARM64)_.*\\.EXE$",
             "BaseUri": "https://dl.dell.com/",
             "HashXPath1": "./*[local-name()=\"Path\"]",

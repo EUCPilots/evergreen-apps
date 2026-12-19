@@ -24,7 +24,7 @@ function Get-DellCommandUpdate {
     $CabFile = Save-File -Uri $res.Get.Update.Uri
         
     # Expand the downloaded CAB archive to extract the XML catalog
-    $Files = Expand-CabArchive -Path $CabFile.FullName -DestinationPath $CabFile.DirectoryName
+    $Files = Expand-CabArchive -Path $CabFile.FullName -DestinationPath (Join-Path -Path $CabFile.DirectoryName -ChildPath $CabFile.BaseName)
 
     # Log the number of files expanded from the CAB archive
     Write-Verbose -Message "$($MyInvocation.MyCommand): $($Files.Count) files expanded."
@@ -97,7 +97,7 @@ function Get-DellCommandUpdate {
             Date         = ConvertTo-DateTime -DateTime $Package.releaseDate
             Channel      = $Channel
             Sha256       = if ($null -ne $HashNode) { $HashNode.InnerText.Trim() } else { $null }
-            Architecture = Get-Architecture -String $FileName
+            Architecture = Get-Architecture -String ($FileName -replace '_WINARM64_', '_arm64_')
             Type         = Get-FileType -File $Uri
             URI          = $Uri
         }
