@@ -17,11 +17,14 @@ function Get-JabraDirect {
         $res = (Get-FunctionResource -AppName ("$($MyInvocation.MyCommand)".Split("-"))[1])
     )
 
+    # Get the update feed content from the specified URI
     $Content = Invoke-EvergreenRestMethod -Uri $res.Get.Update.Uri
     if ($null -ne $Content) {
 
+        # Extract the download URL for the Windows version, removing any query parameters
         $Url = $Content.WindowsDownload -split("\?") | Select-Object -First 1
 
+        # Create the PSCustomObject with the extracted information
         $PSObject = [PSCustomObject] @{
             Version       = $Content.WindowsVersion
             Architecture  = "x64"
