@@ -1,0 +1,23 @@
+{
+    "Name": "Amazon WorkSpaces Client",
+    "Source": "https://clients.amazonworkspaces.com/",
+    "Get": {
+        "Update": {
+            "Uri": "https://d2td7dqidlhjx7.cloudfront.net/prod/global/windows/WorkSpacesAppCastx64.xml"
+        },
+        "Download": {
+            "Architecture": "x64"
+        }
+    },
+    "Install": {
+        "Setup": "Amazon+WorkSpaces.msi",
+        "Physical": {
+            "Arguments": "/quiet /norestart",
+            "PostInstall": []
+        },
+        "Virtual": {
+            "Arguments": "/quiet /norestart",
+            "PostInstall": []
+        }
+    }
+}
