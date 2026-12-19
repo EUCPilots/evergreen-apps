@@ -7,7 +7,8 @@
             "CatalogFile": "PrecedenceCatalog.cab",
             "CatalogXmlFile": "PrecedenceCatalog.xml",
             "PackagePattern": "^Dell-Command-Endpoint-Configure-for-Microsoft-Intune_.*_WIN(?:64|ARM64)_.*\\.EXE$",
-            "BaseUri": "https://dl.dell.com/"
+            "BaseUri": "https://dl.dell.com/",
+            "HashXPath": ".//*[local-name()=\"Hash\" and translate(@algorithm, \"abcdefghijklmnopqrstuvwxyz\", \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\")=\"SHA256\"]"
         }
     }
 }
