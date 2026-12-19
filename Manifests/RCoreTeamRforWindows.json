@@ -1,30 +1,30 @@
 {
-	"Name": "R Core Team R for Windows",
-	"Source": "https://cran.r-project.org/bin/windows/base/",
-	"Get": {
-		"Update": {
+    "Name": "R Core Team R for Windows",
+    "Source": "https://cran.r-project.org/bin/windows/base/",
+    "Get": {
+        "Update": {
             "Uri": "https://cran.r-project.org/src/base/VERSION-INFO.dcf",
-            "MatchVersion": "^Release:\\s(\\d+(\\.\\d+){1,4})"
-		},
-		"Download": {
+            "MatchVersion": "^Release:\\s*(\\d+(?:\\.\\d+){1,4})",
+            "MatchDate": "^Date:\\s*(\\d{4}-\\d{2}-\\d{2})"
+        },
+        "Download": {
             "Uri": "https://cran.r-project.org/bin/windows/base/release.html",
-            "MatchFile": "<META.*URL=(R-.*.exe)",
-            "ReplaceText": "release.html"
-		}
-	},
-	"Install": {
-		"Setup": "R-.*.exe",
-		"Physical": {
-			"Arguments": "/VERYSILENT",
-			"PostInstall": [
-
-			]
-		},
-		"Virtual": {
-			"Arguments": "/VERYSILENT",
-			"PostInstall": [
-
-			]
-		}
-	}
+            "MatchFile": "<META.*URL=(R-.*\\.exe)",
+            "ReplaceText": "release.html",
+            "ChecksumUri": "https://cran.r-project.org/bin/windows/base/md5sum.R-#version.txt",
+            "MatchChecksum": "^([A-Fa-f0-9]{32})\\s+\\*?R-.*\\.exe",
+            "Architecture": "x64"
+        }
+    },
+    "Install": {
+        "Setup": "R-.*.exe",
+        "Physical": {
+            "Arguments": "/VERYSILENT",
+            "PostInstall": []
+        },
+        "Virtual": {
+            "Arguments": "/VERYSILENT",
+            "PostInstall": []
+        }
+    }
 }

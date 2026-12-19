@@ -1,14 +1,14 @@
 function Get-RCoreTeamRforWindows {
     <#
         .SYNOPSIS
-            Get the current version and download URL for R for Windows.
+            Get the current version, release date, download URL and
+            MD5 checksum for R for Windows.
 
         .NOTES
-            Author: Aaron Parker
-
+            Authors: Aaron Parker & Adrian Scott
     #>
     [OutputType([System.Management.Automation.PSObject])]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSUseSingularNouns", "", Justification="Product name is a plural")]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute("PSUseSingularNouns", "", Justification = "Product name is a plural")]
     [CmdletBinding(SupportsShouldProcess = $false)]
     param (
         [Parameter(Mandatory = $false, Position = 0)]
@@ -26,15 +26,24 @@ function Get-RCoreTeamRforWindows {
 
     if ($null -ne $Content) {
         try {
-            $Version = [RegEx]::Match($Content, $res.Get.Update.MatchVersion).Captures.Groups[1].Value
+            $Version = [version]([RegEx]::Match($Content, $res.Get.Update.MatchVersion).Captures.Groups[1].Value)
         }
         catch {
             $Version = "Latest"
         }
 
-        # Follow the download link
+        # Extract the release date.
         try {
-            $Content = Invoke-EvergreenWebRequest $res.Get.Download.Uri
+            $Date = [DateTime]([RegEx]::Match($Content, $res.Get.Update.MatchDate, [System.Text.RegularExpressions.RegexOptions]::Multiline).Captures.Groups[1].Value)
+            $Date = ConvertTo-DateTime -Date $Date.ToShortDateString()
+        }
+        catch {
+            $Date = $null
+        }
+
+        # Follow the download link.
+        try {
+            $Content = Invoke-EvergreenWebRequest -Uri $res.Get.Download.Uri
             $File = [RegEx]::Match($Content, $res.Get.Download.MatchFile).Captures.Groups[1].Value
             $Url = $res.Get.Download.Uri -replace $res.Get.Download.ReplaceText, $File
         }
@@ -42,10 +51,27 @@ function Get-RCoreTeamRforWindows {
             $Url = $res.Get.Download.Uri
         }
 
+        # Construct the version-specific checksum URI.
+        $ChecksumUri = $res.Get.Download.ChecksumUri -replace '#version', $Version
+
+        # Retrieve and extract the MD5 checksum.
+        try {
+            $ChecksumContent = Invoke-EvergreenWebRequest -Uri $ChecksumUri
+	    
+            $MD5 = [RegEx]::Match($ChecksumContent, $res.Get.Download.MatchChecksum).Captures.Groups[1].Value
+        }
+        catch {
+            $MD5 = $null
+        }
+
         # Construct the output; Return the custom object to the pipeline
-        $PSObject = [PSCustomObject] @{
-            Version = $Version
-            URI     = $Url
+        $PSObject = [PSCustomObject]@{
+            Version      = $Version
+            Date         = $Date
+            MD5          = $MD5
+            Architecture = Get-Architecture -String $res.Get.Download.Architecture
+            Type         = Get-FileType -File $Url
+            URI          = $Url
         }
         Write-Output -InputObject $PSObject
     }
