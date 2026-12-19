@@ -26,7 +26,7 @@ function Get-RCoreTeamRforWindows {
 
     if ($null -ne $Content) {
         try {
-            $Version = [version]([RegEx]::Match($Content, $res.Get.Update.MatchVersion).Captures.Groups[1].Value)
+            $Version = ([RegEx]::Match($Content, $res.Get.Update.MatchVersion).Captures.Groups[1].Value)
         }
         catch {
             $Version = "Latest"
