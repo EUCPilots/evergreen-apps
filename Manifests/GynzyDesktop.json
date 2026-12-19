@@ -2,8 +2,16 @@
 	"Name": "Gynzy Desktop",
 	"Source": "https://www.gynzy.com/",
 	"Get": {
-		"Uri": "https://api.github.com/repos/gynzy/gynzy-desktop-releases/releases/latest",
-		"MatchVersion": "(\\d+(\\.\\d+){1,4}).*",
-		"MatchFileTypes": "\\.exe$|\\.msi$"
+		"Update": {
+			"Uri": "https://files.gynzy.com/board-electron/gynzy/win32/x64/RELEASES?id=GynzyTeachingTools&localVersion=1.4.2&arch=amd64",
+			"MatchVersion": "(\\d+(\\.\\d+){1,4})"
+		},
+		"Download": {
+			"Uri": [
+				"https://files.gynzy.com/board-electron/gynzy/GynzyTeachingToolsSetup.exe",
+				"https://files.gynzy.com/board-electron/gynzy/GynzyTeachingToolsSetup.msi"
+			],
+			"Architecture": "x64"
+		}
 	}
 }

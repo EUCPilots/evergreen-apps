@@ -15,12 +15,17 @@ function Get-GynzyDesktop {
         $res = (Get-FunctionResource -AppName ("$($MyInvocation.MyCommand)".Split("-"))[1])
     )
 
-    # Pass the repo releases API URL and return a formatted object
-    $params = @{
-        Uri          = $res.Get.Uri
-        MatchVersion = $res.Get.MatchVersion
-        Filter       = $res.Get.MatchFileTypes
+    # Get the latest update feed and extract the version number
+    $UpdateFeed = Invoke-EvergreenRestMethod -Uri $res.Get.Update.Uri
+    $Version = [RegEx]::Match($UpdateFeed, $res.Get.Update.MatchVersion).Groups[1].Value
+
+    # Return a PSCustomObject for each download URI
+    foreach ($Uri in $res.Get.Download.Uri) {
+        [PSCustomObject]@{
+            Version      = $Version
+            Architecture = $res.Get.Download.Architecture
+            Type         = Get-FileType -File $Uri
+            URI          = $Uri
+        }
     }
-    $object = Get-GitHubRepoRelease @params
-    Write-Output -InputObject $object
 }
