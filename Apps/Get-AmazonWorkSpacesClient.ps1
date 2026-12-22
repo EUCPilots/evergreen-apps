@@ -48,6 +48,6 @@ function Get-AmazonWorkSpacesClient {
         Date         = $Date
         Type         = Get-FileType -File $Uri
         Architecture = Get-Architecture -String $res.Get.Download.Architecture
-        Uri          = $Uri
+        URI          = $Uri
     }
 }
