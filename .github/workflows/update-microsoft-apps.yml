@@ -1,0 +1,703 @@
+name: Update Microsoft Apps
+
+on:
+  schedule:
+    # Run at 9:00 AM UTC on weekdays (Monday-Friday)
+    - cron: '0 9 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-microsoft-apps
+  cancel-in-progress: false
+
+env:
+  BRANCH_NAME: update-microsoft-apps
+
+jobs:
+  update-microsoft-apps:
+    runs-on: ubuntu-latest
+    name: Update Microsoft Apps
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Prepare update branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          remote_branch=$(git ls-remote --heads origin "refs/heads/$BRANCH_NAME")
+          if [ -n "$remote_branch" ]; then
+            git fetch origin "$BRANCH_NAME"
+            git checkout -b "$BRANCH_NAME" FETCH_HEAD
+            git merge --no-edit origin/main
+          else
+            git checkout -b "$BRANCH_NAME"
+          fi
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4 lxml
+
+      - name: Parse Microsoft download pages and update manifests
+        run: |
+          python3 << 'EOF'
+          import requests
+          import json
+          import re
+          import sys
+          import os
+
+          config_path = ".github/microsoft-download-apps.json"
+
+          with open(config_path, 'r') as f:
+              apps = json.load(f)
+
+          changes_made = False
+          updated_apps = []
+
+          for app in apps:
+              app_name = app['appName']
+              download_url = app['downloadUrl']
+              manifest_path = f"Manifests/{app_name}.json"
+
+              print(f"\nProcessing {app_name}")
+              print(f"URL: {download_url}")
+
+              try:
+                  response = requests.get(download_url, timeout=30, headers={
+                      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                  })
+                  response.raise_for_status()
+
+                  # Extract the __DLCDetails__ JSON from the script tag
+                  match = re.search(
+                      r'window\.__DLCDetails__\s*=\s*(\{.*?\})\s*</script>',
+                      response.text,
+                      re.DOTALL
+                  )
+
+                  if not match:
+                      print(f"Error: Could not find __DLCDetails__ JSON on page for {app_name}")
+                      sys.exit(1)
+
+                  dlc_data = json.loads(match.group(1))
+                  all_files = dlc_data['dlcDetailsView']['downloadFile']
+
+                  # Filter to Windows installer file types only
+                  windows_extensions = ('.exe', '.msi', '.msix', '.msixbundle', '.zip')
+                  windows_files = [
+                      f for f in all_files
+                      if f['url'].lower().split('?')[0].endswith(windows_extensions)
+                  ]
+
+                  if not windows_files:
+                      print(f"Error: No Windows installer files found for {app_name}")
+                      sys.exit(1)
+
+                  version = windows_files[0]['version']
+                  date_published = windows_files[0]['datePublished']
+                  uris = [f['url'] for f in windows_files]
+
+                  print(f"Found version: {version}")
+                  print(f"Found date: {date_published}")
+                  print(f"Found {len(uris)} Windows installer(s)")
+                  for uri in uris:
+                      print(f"  {uri}")
+
+                  # Validate version format (1-4 part semantic version)
+                  if not re.match(r'^\d+(\.\d+){1,3}$', version):
+                      print(f"Error: Unexpected version format: {version}")
+                      sys.exit(1)
+
+                  # Read the manifest
+                  with open(manifest_path, 'r') as f:
+                      manifest = json.load(f)
+
+                  old_version = manifest['Get']['Download'].get('Version', '')
+                  old_uris = manifest['Get']['Download'].get('Uri', '')
+                  old_date = manifest['Get']['Download'].get('Date', '')
+
+                  new_uris = uris if len(uris) > 1 else uris[0]
+                  version_or_uri_changed = old_version != version or old_uris != new_uris
+
+                  # Update version, URIs, and date
+                  manifest['Get']['Download']['Version'] = version
+                  manifest['Get']['Download']['Uri'] = new_uris
+                  # Only set Date if the manifest already has that field and
+                  # version/URI changed in this update.
+                  if 'Date' in manifest['Get']['Download'] and version_or_uri_changed:
+                      manifest['Get']['Download']['Date'] = date_published
+
+                  # Write updated manifest
+                  with open(manifest_path, 'w') as f:
+                      json.dump(manifest, f, indent=4)
+                  # Ensure trailing newline
+                  with open(manifest_path, 'a') as f:
+                      f.write('\n')
+
+                  new_date = manifest['Get']['Download'].get('Date', '')
+
+                  if old_version != version or old_uris != new_uris or old_date != new_date:
+                      print(f"Changes detected for {app_name}:")
+                      if old_version != version:
+                          print(f"  Version: {old_version} -> {version}")
+                      if old_uris != new_uris:
+                          print(f"  URI(s) updated")
+                      if old_date != new_date:
+                          print(f"  Date: {old_date} -> {new_date}")
+                      changes_made = True
+                      updated_apps.append(f"{app_name} -> {version} ({download_url})")
+                  else:
+                      print(f"No changes for {app_name} (already at {version})")
+
+              except FileNotFoundError:
+                  print(f"Error: Manifest not found at {manifest_path}")
+                  sys.exit(1)
+              except Exception as e:
+                  print(f"Error processing {app_name}: {e}")
+                  import traceback
+                  traceback.print_exc()
+                  sys.exit(1)
+
+          # Write outputs
+          github_output = os.environ.get('GITHUB_OUTPUT')
+          if github_output:
+              with open(github_output, 'a') as f:
+                  f.write(f"changes_made={'true' if changes_made else 'false'}\n")
+                  if updated_apps:
+                      # Join with newline literal for the PR body
+                      summary = '\n'.join(f'- {a}' for a in updated_apps)
+                      f.write(f"updated_apps<<EOF\n{summary}\nEOF\n")
+
+          EOF
+
+      - name: Parse SSMS version pages and update JSON
+        run: |
+          python3 << 'EOF'
+          import requests
+          from bs4 import BeautifulSoup
+          import json
+          import re
+          import sys
+          import os
+          
+          with open(".github/microsoft-static-apps.json", 'r') as f:
+              versions = json.load(f)["SSMS"]
+          if not isinstance(versions, dict) or not versions:
+              raise ValueError("SSMS configuration must be a non-empty object")
+          
+          # Version regex pattern (e.g., 22.2.1, 21.0.0, 20.1.2)
+          version_pattern = re.compile(r'^\d+\.\d+\.\d+$')
+          
+          changes_made = False
+          
+          for version_key, config in versions.items():
+              url = config["url"]
+              manifest_path = config["manifest"]
+              
+              print(f"\nProcessing SSMS {version_key}")
+              print(f"URL: {url}")
+              
+              try:
+                  response = requests.get(url, timeout=30)
+                  response.raise_for_status()
+                  soup = BeautifulSoup(response.content, 'html.parser')
+                  
+                  # Find the first h3 element
+                  h3_element = soup.find('h3')
+                  
+                  if not h3_element:
+                      print(f"Warning: No h3 element found for SSMS {version_key}")
+                      continue
+                  
+                  version_string = h3_element.get_text(strip=True)
+                  print(f"Found version string: {version_string}")
+                  
+                  # Validate version format
+                  if not version_pattern.match(version_string):
+                      print(f"Error: Version '{version_string}' does not match expected pattern (X.Y.Z)")
+                      sys.exit(1)
+                  
+                  # Read the manifest file
+                  with open(manifest_path, 'r') as f:
+                      data = json.load(f)
+                  
+                  # Get old version for comparison
+                  old_version = data['Get']['Download']['Version']
+                  print(f"Old version: {old_version}")
+                  
+                  # Update the version
+                  data['Get']['Download']['Version'] = version_string
+                  
+                  # Write updated JSON back to file
+                  with open(manifest_path, 'w') as f:
+                      json.dump(data, f, indent=4)
+                  
+                  # Check if version actually changed
+                  if old_version != version_string:
+                      print(f"Version updated from {old_version} to {version_string}")
+                      changes_made = True
+                  else:
+                      print(f"Version unchanged ({version_string})")
+                      
+              except Exception as e:
+                  print(f"Error processing SSMS {version_key}: {e}")
+                  import traceback
+                  traceback.print_exc()
+                  sys.exit(1)
+          
+          # Output whether changes were made
+          github_output = os.environ.get('GITHUB_OUTPUT')
+          if github_output and changes_made:
+              with open(github_output, 'a') as f:
+                  f.write("changes_made=true\n")
+          elif github_output:
+              with open(github_output, 'a') as f:
+                  f.write("changes_made=false\n")
+          
+          EOF
+
+      - name: Parse FSLogix version page and update JSON
+        run: |
+          python3 << 'EOF'
+          import requests
+          from bs4 import BeautifulSoup
+          import json
+          import re
+          import sys
+          import os
+          
+          with open(".github/microsoft-static-apps.json", 'r') as f:
+              versions = json.load(f)["FSLogix"]
+          if not isinstance(versions, dict) or not versions:
+              raise ValueError("FSLogix configuration must be a non-empty object")
+          
+          # Match the first FSLogix build version in page order (e.g., 3.26.126.19110)
+          version_pattern = re.compile(r'\b\d+\.\d+\.\d+\.\d+\b')
+          
+          changes_made = False
+          
+          for version_key, config in versions.items():
+              url = config["url"]
+              manifest_path = config["manifest"]
+              
+              print(f"\nProcessing FSLogix {version_key}")
+              print(f"URL: {url}")
+              
+              try:
+                  response = requests.get(url, timeout=30)
+                  response.raise_for_status()
+                  soup = BeautifulSoup(response.content, 'html.parser')
+
+                  main_content = soup.find('main') or soup
+                  version_match = version_pattern.search(main_content.get_text("\n", strip=True))
+
+                  if not version_match:
+                      print(f"Warning: No FSLogix build version found for {version_key}")
+                      continue
+
+                  version_string = version_match.group(0)
+                  print(f"Found version string: {version_string}")
+                  
+                  # Validate version format
+                  if not version_pattern.fullmatch(version_string):
+                      print(f"Error: Version '{version_string}' does not match expected pattern (X.Y.Z.W)")
+                      sys.exit(1)
+                  
+                  # Read the manifest file
+                  with open(manifest_path, 'r') as f:
+                      data = json.load(f)
+                  
+                  # Get old version for comparison
+                  old_version = data['Get']['Download']['Version']
+                  print(f"Old version: {old_version}")
+                  
+                  # Update the version
+                  data['Get']['Download']['Version'] = version_string
+                  
+                  # Write updated JSON back to file
+                  with open(manifest_path, 'w') as f:
+                      json.dump(data, f, indent=4)
+                  
+                  # Check if version actually changed
+                  if old_version != version_string:
+                      print(f"Version updated from {old_version} to {version_string}")
+                      changes_made = True
+                  else:
+                      print(f"Version unchanged ({version_string})")
+                      
+              except Exception as e:
+                  print(f"Error processing FSLogix {version_key}: {e}")
+                  import traceback
+                  traceback.print_exc()
+                  sys.exit(1)
+          
+          # Output whether changes were made
+          github_output = os.environ.get('GITHUB_OUTPUT')
+          if github_output and changes_made:
+              with open(github_output, 'a') as f:
+                  f.write("changes_made=true\n")
+          elif github_output:
+              with open(github_output, 'a') as f:
+                  f.write("changes_made=false\n")
+          
+          EOF
+
+      - name: Parse Windows Apps SDK downloads and update JSON
+        run: |
+          python3 << 'EOF'
+          import json
+          import re
+          import requests
+          from bs4 import BeautifulSoup
+
+          url = "https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/downloads"
+          manifest_path = "Manifests/MicrosoftWindowsAppSDK.json"
+          response = requests.get(url, timeout=30)
+          response.raise_for_status()
+          soup = BeautifulSoup(response.content, 'html.parser')
+
+          heading = soup.find('h2', id='stable-release')
+          if not heading:
+              raise RuntimeError("Stable release heading was not found")
+
+          table = heading.find_next('table')
+          if not table:
+              raise RuntimeError("Stable release downloads table was not found")
+
+          header_row = table.find('tr')
+          if not header_row:
+              raise RuntimeError("Stable release downloads table has no header row")
+          headers = [cell.get_text(' ', strip=True).lower() for cell in header_row.find_all(['th', 'td'])]
+          try:
+              version_index = headers.index('version')
+              downloads_index = headers.index('runtime downloads')
+          except ValueError as error:
+              raise RuntimeError("Expected Version and Runtime downloads columns") from error
+
+          first_row = next((row for row in table.find_all('tr')[1:] if row.find_all('td')), None)
+          if not first_row:
+              raise RuntimeError("Stable release downloads table has no data rows")
+
+          cells = first_row.find_all('td')
+          version_text = cells[version_index].get_text(' ', strip=True)
+          version_match = re.search(r'\b(\d+\.\d+\.\d+)\b\s+(\d{2}/\d{2}/\d{4})', version_text)
+          if not version_match:
+              raise RuntimeError(f"Could not parse version and date from: {version_text}")
+          version, release_date = version_match.groups()
+
+          links = {
+              link.get_text(' ', strip=True).lower(): link.get('href')
+              for link in cells[downloads_index].find_all('a')
+          }
+          download_labels = [
+              'installer (x64)',
+              'installer (x86)',
+              'installer (arm64)',
+              'redistributable (zip)',
+          ]
+          download_uris = [links.get(label) for label in download_labels]
+          if any(not uri for uri in download_uris):
+              raise RuntimeError("Stable release table is missing one or more expected download links")
+
+          with open(manifest_path, 'r') as manifest_file:
+              data = json.load(manifest_file)
+          data['Get']['Download']['Version'] = version
+          data['Get']['Download']['Uri'] = download_uris
+          data['Get']['Download']['Date'] = release_date
+          with open(manifest_path, 'w') as manifest_file:
+              json.dump(data, manifest_file, indent=4)
+              manifest_file.write('\n')
+
+          print(f"Updated Windows Apps SDK to {version} ({release_date})")
+          for label, download_uri in zip(download_labels, download_uris):
+              print(f"{label}: {download_uri}")
+          EOF
+
+      - name: Parse Microsoft OLE DB Driver page and update JSON
+        run: |
+          python3 << 'EOF'
+          import requests
+          from bs4 import BeautifulSoup
+          import json
+          import re
+          import sys
+          import os
+          
+          with open(".github/microsoft-sql-drivers.json", 'r') as f:
+              config = json.load(f)["OLEDB"]
+          url = config["url"]
+          target_texts = config["target_texts"]
+          json_file_path = config["json_file_path"]
+          if not isinstance(url, str) or not url.strip():
+              raise ValueError("OLEDB URL must be a non-empty string")
+          if not isinstance(json_file_path, str) or not json_file_path.strip():
+              raise ValueError("OLEDB json_file_path must be a non-empty string")
+          if (not isinstance(target_texts, list) or len(target_texts) != 2 or
+                  not all(isinstance(text, str) and text.strip() for text in target_texts) or
+                  len(set(target_texts)) != 2):
+              raise ValueError("OLEDB target_texts must contain two distinct non-empty strings")
+          print(f"Fetching page: {url}")
+          
+          try:
+              response = requests.get(url, timeout=30)
+              response.raise_for_status()
+              soup = BeautifulSoup(response.content, 'html.parser')
+              
+              # Extract version number (supports 3 or 4 part version numbers)
+              page_text = soup.get_text()
+              version_match = re.search(r'Release number:\s*([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)', page_text)
+              
+              if not version_match:
+                  print("Error: Could not find version number on page")
+                  sys.exit(1)
+              
+              version = version_match.group(1)
+              print(f"Found version number: {version}")
+              
+              # Validate version format (3 or 4 part)
+              if not re.match(r'^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$', version):
+                  print(f"Error: Invalid version format: {version}")
+                  sys.exit(1)
+              
+              # Find all links
+              links = soup.find_all('a', href=True)
+              
+              # Store found URLs
+              found_urls = {}
+              
+              for link in links:
+                  link_text = link.get_text(strip=True)
+                  link_href = link.get('href', '')
+                  
+                  # Check if link text matches one of our targets
+                  for target_text in target_texts:
+                      if target_text in link_text:
+                          # Check if URL matches the pattern
+                          if 'https://go.microsoft.com/fwlink/?linkid=' in link_href:
+                              print(f"Found: {target_text}")
+                              print(f"URL: {link_href}")
+                              found_urls[target_text] = link_href
+              
+              # Read the current JSON file
+              with open(json_file_path, 'r') as f:
+                  data = json.load(f)
+              
+              # Store old URLs and version for comparison
+              old_urls = data['Get']['Download']['Uri'].copy()
+              old_version = data['Get']['Download'].get('Version', '')
+              
+              # Update URLs in order (x64/Arm64 first, then x86)
+              new_urls = []
+              if target_texts[0] in found_urls:
+                  new_urls.append(found_urls[target_texts[0]])
+              if target_texts[1] in found_urls:
+                  new_urls.append(found_urls[target_texts[1]])
+              
+              if len(new_urls) == 2:
+                  data['Get']['Download']['Uri'] = new_urls
+                  data['Get']['Download']['Version'] = version
+                  
+                  # Write updated JSON back to file
+                  with open(json_file_path, 'w') as f:
+                      json.dump(data, f, indent=4)
+                  
+                  # Check if URLs or version changed
+                  if old_urls != new_urls or old_version != version:
+                      print(f"\nChanges detected:")
+                      if old_urls != new_urls:
+                          print(f"Old URLs: {old_urls}")
+                          print(f"New URLs: {new_urls}")
+                      if old_version != version:
+                          print(f"Old Version: {old_version}")
+                          print(f"New Version: {version}")
+                      # Set output for GitHub Actions
+                      github_output = os.environ.get('GITHUB_OUTPUT')
+                      if github_output:
+                          with open(github_output, 'a') as f:
+                              f.write("urls_changed=true\n")
+                  else:
+                      print("\nNo changes detected - URLs and version are already up to date")
+                      github_output = os.environ.get('GITHUB_OUTPUT')
+                      if github_output:
+                          with open(github_output, 'a') as f:
+                              f.write("urls_changed=false\n")
+              else:
+                  print(f"Error: Expected 2 URLs but found {len(new_urls)}")
+                  sys.exit(1)
+                  
+          except Exception as e:
+              print(f"Error: {e}")
+              import traceback
+              traceback.print_exc()
+              sys.exit(1)
+          EOF
+
+      - name: Parse Microsoft ODBC Driver page and update JSON
+        run: |
+            python3 << 'EOF'
+            import requests
+            from bs4 import BeautifulSoup
+            import json
+            import re
+            import sys
+            import os
+          
+            with open(".github/microsoft-sql-drivers.json", 'r') as f:
+              config = json.load(f)["ODBC"]
+            url = config["url"]
+            target_texts = config["target_texts"]
+            json_file_path = config["json_file_path"]
+            if not isinstance(url, str) or not url.strip():
+              raise ValueError("ODBC URL must be a non-empty string")
+            if not isinstance(json_file_path, str) or not json_file_path.strip():
+              raise ValueError("ODBC json_file_path must be a non-empty string")
+            if (not isinstance(target_texts, list) or len(target_texts) != 3 or
+                not all(isinstance(text, str) and text.strip() for text in target_texts) or
+                len(set(target_texts)) != 3):
+              raise ValueError("ODBC target_texts must contain three distinct non-empty strings")
+            print(f"Fetching page: {url}")
+          
+            try:
+              response = requests.get(url, timeout=30)
+              response.raise_for_status()
+              soup = BeautifulSoup(response.content, 'html.parser')
+              
+              # Extract version number (supports 3 or 4 part version numbers)
+              page_text = soup.get_text()
+              version_match = re.search(r'Release number:\s*([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)', page_text)
+              
+              if not version_match:
+                print("Error: Could not find ODBC version number on page")
+                sys.exit(1)
+              
+              odbc_version = version_match.group(1)
+              print(f"Found ODBC version number: {odbc_version}")
+              
+              # Validate version format (3 or 4 part)
+              if not re.match(r'^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$', odbc_version):
+                print(f"Error: Invalid ODBC version format: {odbc_version}")
+                sys.exit(1)
+              
+              # Find all links
+              links = soup.find_all('a', href=True)
+              
+              # Store found URLs
+              found_urls = {}
+              
+              for link in links:
+                link_text = link.get_text(strip=True)
+                link_href = link.get('href', '')
+                  
+                # Check if link text matches one of our targets
+                for target_text in target_texts:
+                  if target_text in link_text:
+                    # Check if URL matches the pattern
+                    if 'https://go.microsoft.com/fwlink/?linkid=' in link_href:
+                      print(f"Found: {target_text}")
+                      print(f"URL: {link_href}")
+                      found_urls[target_text] = link_href
+              
+              # Read the current JSON file
+              with open(json_file_path, 'r') as f:
+                data = json.load(f)
+              
+              # Store old URLs and version for comparison
+              old_urls = data['Get']['Download']['Uri'].copy()
+              old_odbc_version = data['Get']['Download'].get('Version', '')
+              
+              # Update URLs in order (x64, x86, ARM64)
+              new_urls = []
+              for key in target_texts:
+                if key in found_urls:
+                  new_urls.append(found_urls[key])
+              
+              if len(new_urls) == 3:
+                data['Get']['Download']['Uri'] = new_urls
+                data['Get']['Download']['Version'] = odbc_version
+                  
+                # Write updated JSON back to file
+                with open(json_file_path, 'w') as f:
+                  json.dump(data, f, indent=4)
+                  
+                # Check if URLs or version changed
+                if old_urls != new_urls or old_odbc_version != odbc_version:
+                  print(f"\nODBC changes detected:")
+                  if old_urls != new_urls:
+                    print(f"Old URLs: {old_urls}")
+                    print(f"New URLs: {new_urls}")
+                  if old_odbc_version != odbc_version:
+                    print(f"Old Version: {old_odbc_version}")
+                    print(f"New Version: {odbc_version}")
+                  github_output = os.environ.get('GITHUB_OUTPUT')
+                  if github_output:
+                    with open(github_output, 'a') as f:
+                      f.write("odbc_urls_changed=true\n")
+                else:
+                  print("\nNo ODBC changes detected - URLs and version are already up to date")
+                  github_output = os.environ.get('GITHUB_OUTPUT')
+                  if github_output:
+                    with open(github_output, 'a') as f:
+                      f.write("odbc_urls_changed=false\n")
+              else:
+                print(f"Error: Expected 3 URLs but found {len(new_urls)}")
+                sys.exit(1)
+                  
+            except Exception as e:
+              print(f"Error: {e}")
+              import traceback
+              traceback.print_exc()
+              sys.exit(1)
+            EOF
+
+      - name: Commit and push changes
+        id: publish
+        run: |
+          git add -- Manifests/
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update Microsoft app manifests'
+          fi
+
+          if git diff --quiet origin/main...HEAD -- Manifests/; then
+            echo "changes_detected=false" >> "$GITHUB_OUTPUT"
+            echo "No manifest changes detected"
+          else
+            git push origin "$BRANCH_NAME"
+            echo "changes_detected=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create Pull Request
+        if: steps.publish.outputs.changes_detected == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          pr_number=$(gh pr list --base main --head "$BRANCH_NAME" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr_number" ]; then
+            echo "Pull request #$pr_number already exists"
+          else
+            gh pr create \
+              --title "Update Microsoft app manifests" \
+              --body "## Automated update: Microsoft apps
+
+          Updates Microsoft Download Center apps, SQL Server Management Studio, FSLogix, Windows App SDK, and Microsoft SQL drivers.
+
+          Please review the manifest changes before merging.
+
+          **Auto-generated by:** GitHub Actions workflow" \
+              --base main \
+              --head "$BRANCH_NAME" \
+              --label automated
+          fi

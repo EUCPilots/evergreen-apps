@@ -1,0 +1,22 @@
+{
+    "SSMS": {
+        "22": {
+            "url": "https://learn.microsoft.com/en-us/ssms/release-notes-22",
+            "manifest": "Manifests/MicrosoftSsms.json"
+        },
+        "21": {
+            "url": "https://learn.microsoft.com/en-us/ssms/release-notes-21",
+            "manifest": "Manifests/MicrosoftSsms21.json"
+        },
+        "20": {
+            "url": "https://learn.microsoft.com/en-us/ssms/release-notes-20",
+            "manifest": "Manifests/MicrosoftSsms20.json"
+        }
+    },
+    "FSLogix": {
+        "latest": {
+            "url": "https://learn.microsoft.com/en-us/fslogix/overview-release-notes",
+            "manifest": "Manifests/MicrosoftFSLogixApps.json"
+        }
+    }
+}

@@ -1,0 +1,19 @@
+{
+    "OLEDB": {
+        "url": "https://learn.microsoft.com/en-us/sql/connect/oledb/download-oledb-driver-for-sql-server",
+        "json_file_path": "Manifests/MicrosoftOLEDBDriverForSQLServer.json",
+        "target_texts": [
+            "Download Microsoft OLE DB Driver 19 for SQL Server (x64 and Arm64)",
+            "Download Microsoft OLE DB Driver 19 for SQL Server (x86)"
+        ]
+    },
+    "ODBC": {
+        "url": "https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server",
+        "json_file_path": "Manifests/MicrosoftODBCDriverForSQLServer.json",
+        "target_texts": [
+            "Download Microsoft ODBC Driver 18 for SQL Server (x64)",
+            "Download Microsoft ODBC Driver 18 for SQL Server (x86)",
+            "Download Microsoft ODBC Driver 18 for SQL Server (ARM64)"
+        ]
+    }
+}

@@ -114,6 +114,26 @@ PowerShell, and module details, along with verbose application output. Results o
 full error details and the script stack trace are also written to the run summary.
 Errors and empty application results fail the job.
 
+## Microsoft App Updates
+
+The [Update Microsoft Apps workflow](.github/workflows/update-microsoft-apps.yml)
+checks Microsoft Download Center apps, SQL Server Management Studio, FSLogix,
+Windows App SDK, and Microsoft SQL drivers on weekdays at 9:00 AM UTC or when
+run manually. It combines changes on the `update-microsoft-apps` branch into
+one pull request for manual review. A failed update stops the run before
+publishing changes.
+
+The SSMS and FSLogix source URLs and manifest paths are configured in
+[microsoft-static-apps.json](.github/microsoft-static-apps.json).
+SQL driver page URLs, download link texts and manifest paths are configured in
+[microsoft-sql-drivers.json](.github/microsoft-sql-drivers.json).
+
+Test update configuration, branch and pull-request handling locally with:
+
+```shell
+node --test tests/update-microsoft-apps.test.cjs
+```
+
 ## Automatic Similar-Issue Suggestions
 
 The [Similar issues workflow](.github/workflows/similar-issues.yml) checks opened,
