@@ -9,8 +9,7 @@
         },
         "Download": {
             "Uri": [
-                "https://aka.ms/installazurecliwindows",
-                "https://aka.ms/installazurecliwindowsx64"
+                "https://aka.ms/installazurecliwindows"
             ]
         }
     },
