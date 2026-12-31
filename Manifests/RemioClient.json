@@ -1,0 +1,23 @@
+{
+    "Name": "Remio Client for Windows",
+    "Source": "https://remio.net/",
+    "Get": {
+        "Update": {
+            "Uri": "https://raw.githubusercontent.com/remioapp/releases/refs/heads/main/appcast-windows-client.xml",
+            "MatchVersion": "(\\d+(\\.\\d+){1,4}).*",
+            "MatchFileTypes": "\\.exe$|\\.msi$"
+        }
+    },
+    "Install": {
+        "Setup": "",
+        "Preinstall": "",
+        "Physical": {
+            "Arguments": "",
+            "PostInstall": []
+        },
+        "Virtual": {
+            "Arguments": "",
+            "PostInstall": []
+        }
+    }
+}
