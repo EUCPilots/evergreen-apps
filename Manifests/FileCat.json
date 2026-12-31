@@ -1,0 +1,19 @@
+{
+	"Name": "FileCat",
+	"Source": "https://www.filecat.eu/",
+	"Get": {
+		"Uri": "https://www.filecat.eu/pad/filecat-win-x64.xml",
+		"Installer": "https://www.filecat.eu/releases/#version/FileCat-#version-win-x64-setup.exe"
+	},
+	"Install": {
+		"Setup": "FileCat-*-win-x64-setup.exe",
+		"Physical": {
+			"Arguments": "/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010",
+			"PostInstall": []
+		},
+		"Virtual": {
+			"Arguments": "/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NORESTARTAPPLICATIONS /RESTARTEXITCODE=3010",
+			"PostInstall": []
+		}
+	}
+}
