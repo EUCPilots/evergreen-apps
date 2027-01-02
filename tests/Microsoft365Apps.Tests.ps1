@@ -40,17 +40,20 @@ Describe "Microsoft 365 Apps deployed channel versions" {
                     )
                 }
             )
-            # Synthetic minimal XML reproducing the observed CDN attribute distinction.
-            $script:OfficeDescriptor = '<Version><Available Build="16.0.12527.22286" I320Version="16.0.20625.20254" I640Version="16.0.20625.20254" /></Version>'
+            $script:OfficeBuild = [PSCustomObject] @{
+                FFN = "55336b82-a18d-4dd6-b5f6-9e5095c314a6"
+                LkgBuild = "16.0.20625.20254"
+                AvailableBuild = "16.0.20625.20262"
+            }
             Mock Invoke-EvergreenRestMethod {
                 param($Uri)
                 if ($Uri -eq $script:OfficeResource.Get.Update.Channels) { return $script:OfficeChannels }
                 if ($Uri -eq $script:OfficeResource.Get.Update.Uri) { return $script:OfficeUpdates }
-                return [xml]$script:OfficeDescriptor
+                return $script:OfficeBuild
             }
         }
 
-        It "uses deployed payload versions, ignoring latestVersion and Available.Build" {
+        It "uses Microsoft's last-known-good build, not AvailableBuild or latestVersion" {
             $result = @(Get-Microsoft365Apps -res $script:OfficeResource)
             $result.Count | Should -Be 1
             $result[0].Version | Should -BeExactly "16.0.20625.20254"
@@ -64,13 +67,13 @@ Describe "Microsoft 365 Apps deployed channel versions" {
                 "Version", "ReleaseVersion", "Channel", "Name", "Date", "EOSDate", "URI"
             )
             Should -Invoke Invoke-EvergreenRestMethod -Times 1 -Exactly -ParameterFilter {
-                $Uri -eq "https://officecdn.microsoft.com/pr/55336b82-a18d-4dd6-b5f6-9e5095c314a6/Office/Data/VersionDescriptor.xml" -and
-                $ContentType -eq "application/xml" -and $ErrorAction -eq "Stop"
+                $Uri -eq "https://mrodevicemgr.officeapps.live.com/mrodevicemgrsvc/api/v2/C2RReleaseData?audienceFFN=55336b82-a18d-4dd6-b5f6-9e5095c314a6" -and
+                $ContentType -eq $script:OfficeResource.Get.Update.ContentType -and $ErrorAction -eq "Stop"
             }
         }
 
         It "handles subsequent deployed versions without an incident-specific override" {
-            $script:OfficeDescriptor = $script:OfficeDescriptor.Replace("16.0.20625.20254", "16.0.21000.20001")
+            $script:OfficeBuild.LkgBuild = "16.0.21000.20001"
             $script:OfficeUpdates[0].officeVersions[1].legacyVersion = "16.0.21000.20001"
             $script:OfficeUpdates[0].officeVersions[1].releaseVersion = "2701"
             $result = @(Get-Microsoft365Apps -res $script:OfficeResource)
@@ -110,8 +113,11 @@ Describe "Microsoft 365 Apps deployed channel versions" {
                 param($Uri)
                 if ($Uri -eq $script:OfficeResource.Get.Update.Channels) { return $script:OfficeChannels }
                 if ($Uri -eq $script:OfficeResource.Get.Update.Uri) { return $script:OfficeUpdates }
-                $index = [int]([regex]::Match($Uri, '00000000000(\d)/').Groups[1].Value)
-                return [xml]"<Version><Available Build='16.0.12527.22286' I320Version='16.0.21000.2000$index' I640Version='16.0.21000.2000$index' /></Version>"
+                $index = [int]([regex]::Match($Uri, 'audienceFFN=.*00000000000(\d)$').Groups[1].Value)
+                return [PSCustomObject] @{
+                    FFN = $script:OfficeChannels[$index].baseUrl.Split("/")[-1]
+                    LkgBuild = "16.0.21000.2000$index"
+                }
             }
             $result = @(Get-EvergreenApp -Name Microsoft365Apps -ErrorAction Stop)
             $result.Count | Should -Be 8
@@ -177,11 +183,11 @@ Describe "Microsoft 365 Apps deployed channel versions" {
             $result = @(Get-Microsoft365Apps -res $script:OfficeResource)
             $result[0].Version | Should -Be "16.0.20625.20254"
             Should -Invoke Invoke-EvergreenRestMethod -Times 1 -Exactly -ParameterFilter {
-                $Uri -eq "https://officecdn.microsoft.com/pr/55336B82-A18D-4DD6-B5F6-9E5095C314A6/Office/Data/VersionDescriptor.xml"
+                $Uri -eq "https://mrodevicemgr.officeapps.live.com/mrodevicemgrsvc/api/v2/C2RReleaseData?audienceFFN=55336B82-A18D-4DD6-B5F6-9E5095C314A6"
             }
         }
 
-        It "rejects untrusted CDN base URLs before requesting a descriptor" -ForEach @(
+        It "rejects untrusted CDN base URLs before requesting builds" -ForEach @(
             @{ Url = "https://example.com/pr/55336b82-a18d-4dd6-b5f6-9e5095c314a6" }
             @{ Url = "https://officecdn.microsoft.com.evil.example/pr/55336b82-a18d-4dd6-b5f6-9e5095c314a6" }
             @{ Url = "https://user@officecdn.microsoft.com/pr/55336b82-a18d-4dd6-b5f6-9e5095c314a6" }
@@ -194,18 +200,17 @@ Describe "Microsoft 365 Apps deployed channel versions" {
         ) {
             $script:OfficeChannels[0].baseUrl = $Url
             { Get-Microsoft365Apps -res $script:OfficeResource } | Should -Throw "*Invalid Office CDN base URL*"
-            Should -Invoke Invoke-EvergreenRestMethod -Times 2 -Exactly
+            Should -Invoke Invoke-EvergreenRestMethod -Times 0 -Exactly -ParameterFilter {
+                $Uri -like "$($script:OfficeResource.Get.Update.Builds)*"
+            }
         }
 
-        It "rejects missing, malformed or divergent payload versions" -ForEach @(
-            @{ Xml = "<Version />" }
-            @{ Xml = '<Version><Available Build="16.0.12527.22286" /></Version>' }
-            @{ Xml = '<Version><Available I320Version="16.0.20625.20254" I640Version="invalid" /></Version>' }
-            @{ Xml = '<Version><Available I320Version="16.0.20625.20254" I640Version="16.0.20625.20262" /></Version>' }
-            @{ Xml = '<Version><Available I640Version="16.0.20625.20254" /></Version>' }
-            @{ Xml = "<Version>" }
+        It "rejects missing, malformed or mismatched last-known-good builds" -ForEach @(
+            @{ FFN = "55336b82-a18d-4dd6-b5f6-9e5095c314a6"; LkgBuild = "" }
+            @{ FFN = "55336b82-a18d-4dd6-b5f6-9e5095c314a6"; LkgBuild = "invalid" }
+            @{ FFN = "00000000-0000-0000-0000-000000000000"; LkgBuild = "16.0.20625.20254" }
         ) {
-            $script:OfficeDescriptor = $Xml
+            $script:OfficeBuild = [PSCustomObject] @{ FFN = $FFN; LkgBuild = $LkgBuild }
             { Get-Microsoft365Apps -res $script:OfficeResource } | Should -Throw
         }
 
@@ -219,9 +224,9 @@ Describe "Microsoft 365 Apps deployed channel versions" {
             { Get-Microsoft365Apps -res $script:OfficeResource } | Should -Throw "*No Office channels*"
         }
 
-        It "propagates CDN failures without falling back to latestVersion" {
+        It "propagates build API failures without falling back to latestVersion" {
             Mock Invoke-EvergreenRestMethod { throw "CDN unavailable" } -ParameterFilter {
-                $Uri -like "https://officecdn.microsoft.com/*"
+                $Uri -like "$($script:OfficeResource.Get.Update.Builds)*"
             }
             { Get-Microsoft365Apps -res $script:OfficeResource } | Should -Throw "*CDN unavailable*"
         }

@@ -34,29 +34,28 @@ function Get-Microsoft365Apps {
     }
     $Updates = Invoke-EvergreenRestMethod @params
 
-    # Walk through the channels to match versions and return details
+    # Walk through the channels to match deployed versions and return details
     foreach ($Channel in $Channels) {
-        # Only query the Office CDN, upgrading the API's HTTP base URLs to HTTPS.
+        # Use the channel's Office CDN identifier with Microsoft's release data API.
         $BaseUri = $null
         if (-not [System.Uri]::TryCreate([string]$Channel.baseUrl, [System.UriKind]::Absolute, [ref]$BaseUri) -or
             $BaseUri.Scheme -notin @("http", "https") -or
             $BaseUri.Host -ne "officecdn.microsoft.com" -or
             -not $BaseUri.IsDefaultPort -or $BaseUri.UserInfo -or $BaseUri.Query -or $BaseUri.Fragment -or
-            $BaseUri.AbsolutePath -notmatch '^/pr/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/?$') {
+            $BaseUri.AbsolutePath -notmatch '(?i)^/pr/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/?$') {
             throw "$($MyInvocation.MyCommand): Invalid Office CDN base URL for $($Channel.name)."
         }
-        $DescriptorUri = "https://officecdn.microsoft.com$($BaseUri.AbsolutePath.TrimEnd('/'))/$($res.Get.Update.Descriptor)"
-        $Descriptor = Invoke-EvergreenRestMethod -Uri $DescriptorUri -ContentType "application/xml" -ErrorAction Stop
-        $Available = ([xml]$Descriptor).SelectSingleNode("/Version/Available")
-        if ($null -eq $Available) {
-            throw "$($MyInvocation.MyCommand): Missing deployed Office version for $($Channel.name)."
+        $ChannelId = [System.IO.Path]::GetFileName($BaseUri.AbsolutePath.TrimEnd('/'))
+        $BuildUri = "$($res.Get.Update.Builds)?audienceFFN=$ChannelId"
+        $Builds = @(Invoke-EvergreenRestMethod -Uri $BuildUri -ContentType $res.Get.Update.ContentType -ErrorAction Stop)
+        if ($Builds.Count -ne 1 -or $Builds[0].FFN -ne $ChannelId) {
+            throw "$($MyInvocation.MyCommand): Missing or ambiguous Office build for $($Channel.name)."
         }
 
-        # Available.Build can be an older bootstrapper build, not the Office payload.
-        $Version = $Available.GetAttribute("I640Version")
-        if ($Version -notmatch '^16\.0\.\d+\.\d+$' -or
-            $Available.GetAttribute("I320Version") -ne $Version) {
-            throw "$($MyInvocation.MyCommand): Missing or inconsistent deployed Office versions for $($Channel.name)."
+        # LkgBuild is Microsoft's last-known-good payload version for this channel.
+        $Version = $Builds[0].LkgBuild
+        if ($Version -notmatch '^16\.0\.\d+\.\d+$') {
+            throw "$($MyInvocation.MyCommand): Invalid deployed Office version for $($Channel.name)."
         }
         Write-Verbose -Message "$($MyInvocation.MyCommand): $($Channel.name) deployed version: $Version."
 
